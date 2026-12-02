@@ -1,0 +1,44 @@
+{
+  "resources": [
+    {
+      "type": "storage_bucket",
+      "name": "customer-exports",
+      "properties": {
+        "public_access": true,
+        "acl": "public-read",
+        "encrypted": false,
+        "logging": false
+      }
+    },
+    {
+      "type": "security_group",
+      "name": "web-sg",
+      "properties": {
+        "ingress": [
+          {"port": 22, "cidr": "0.0.0.0/0"},
+          {"port": 443, "cidr": "0.0.0.0/0"},
+          {"port": 5432, "cidr": "10.0.0.0/16"}
+        ]
+      }
+    },
+    {
+      "type": "iam_policy",
+      "name": "dev-admin",
+      "properties": {
+        "statements": [
+          {"effect": "Allow", "actions": ["*"], "resources": ["*"]}
+        ]
+      }
+    },
+    {
+      "type": "storage_bucket",
+      "name": "controlled_area",
+      "properties": {
+        "public_access": false,
+        "acl": "private",
+        "encrypted": true,
+        "logging": true
+      }
+    }
+  ]
+}
