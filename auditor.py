@@ -2,6 +2,9 @@
 import json
 from dataclasses import dataclass, asdict
 
+ADMIN_PORTS = {22: "SSH", 3389: "RDP"}
+OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
+
 
 class ConfigError(Exception):
     """raised when config file is missing, not readable, or malformed"""
@@ -59,8 +62,39 @@ def check_public_storage(res):
         )]
     return []
 
+def check_open_security_group(res):
+    if res["type"] != "security_group":
+        return []
+    findings = []
+    for rule in res.get("properties", {}).get("ingress", []):
+        if not isinstance(rule, dict) or rule.get("cidr") not in OPEN_CIDRS:
+            continue
+        port = rule.get("port")
+        if port in ADMIN_PORTS:
+            findings.append(_make(
+                "NET-001", "critical", res,
+                f"Ingress {ADMIN_PORTS[port]} (port {port}) allowed from {rule['cidr']}",
+                "Admin ports exposed to the internet invite brute-force and exploitation",
+                "Restrict source to a VPN or bastion IP range, or remove the rule."
+            ))
+        elif port in ("all", "*", None):
+            findings.append(_make(
+                "NET-002", "high", res,
+                f"Ingress on all ports allowed from {rule['cidr']}",
+                "Every service on the attached resources is reachable from internet",
+                "Allow only specific ports required and limit source ranges"
+            ))
+        else:
+            findings.append(_make(
+                "NET-003", "medium", res,
+                f"Ingress port {port} allowed from {rule['cidr']}",
+                "A service is reachable from anywhere, this may be intended for public services",
+                "Confirm the service is meant to be public, otherwise narrow source range"
+            ))
+    return findings
+
 if __name__ == "__main__":
     resources = load_config("samples/insecure_config.json")
     for res in resources:
-        for finding in check_public_storage(res):
-            print(finding)
+        for finding in check_public_storage(res) + check_open_security_group(res):
+            print(finding.rule_id, finding.severity, finding.resource_name, "-", finding.evidence)
