@@ -22,6 +22,18 @@
       }
     },
     {
+      "type": "security_group",
+      "name": "legacy-sg",
+      "properties": {
+        "ingress": [
+          {
+            "port": "all",
+            "cidr": "0.0.0.0/0"
+          }
+        ]
+      }
+    },
+    {
       "type": "iam_policy",
       "name": "dev-admin",
       "properties": {
