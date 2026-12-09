@@ -43,6 +43,15 @@
       }
     },
     {
+      "type": "iam_policy",
+      "name": "s3-wide",
+      "properties": {
+        "statements": [
+          {"effect": "Allow", "actions": ["s3:*"], "resources": ["arn:example:bucket/data"]}
+        ]
+      }
+    },
+    {
       "type": "storage_bucket",
       "name": "controlled_area",
       "properties": {
