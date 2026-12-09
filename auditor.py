@@ -1,6 +1,6 @@
 """Cloud Configuration Auditor: scans simplified cloud configuration files for risky settings"""
 import json
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 
 ADMIN_PORTS = {22: "SSH", 3389: "RDP"}
 OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
@@ -93,8 +93,33 @@ def check_open_security_group(res):
             ))
     return findings
 
+def check_iam_wildcards(res):
+    if res["type"] != "iam_policy":
+        return []
+    findings = []
+    for stmt in res.get("properties", {}).get("statements", []):
+        if not isinstance(stmt, dict) or stmt.get("effect") != "Allow":
+            continue
+        actions = stmt.get("actions", [])
+        actions = [actions] if isinstance(actions, str) else actions
+        resources = stmt.get("resources", [])
+        resources = [resources] if isinstance(resources, str) else resources
+        wild = [a for a in actions if a == "*" or a.endswith(":*")]
+        if not wild:
+            continue
+        full_admin = "*" in wild and "*" in resources
+        findings.append(_make(
+            "IAM-001", "critical" if full_admin else "high", res,
+            f"Allow actions {wild} on resources {resources}",
+            "Over-broad permissions violate least privilege and increase the damage from a compromised identity",
+            "Replace wildcards with the specific actions and resources the workload needs"
+        ))
+
+    return findings
+
 if __name__ == "__main__":
     resources = load_config("samples/insecure_config.json")
     for res in resources:
-        for finding in check_public_storage(res) + check_open_security_group(res):
+        findings = (check_public_storage(res)) + check_open_security_group(res) + check_iam_wildcards(res)
+        for finding in findings:
             print(finding.rule_id, finding.severity, finding.resource_name, "-", finding.evidence)
