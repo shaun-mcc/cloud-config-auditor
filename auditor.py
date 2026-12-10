@@ -1,6 +1,6 @@
 """Cloud Configuration Auditor: scans simplified cloud configuration files for risky settings"""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 
 ADMIN_PORTS = {22: "SSH", 3389: "RDP"}
 OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
@@ -62,6 +62,30 @@ def check_public_storage(res):
         )]
     return []
 
+def check_storage_encryption(res):
+    if res["type"] != "storage_bucket":
+        return []
+    if res.get("properties", {}).get("encrypted") is not True:
+        return [_make(
+            "STORAGE-002", "medium", res,
+            f"encrypted={res.get('properties', {}).get('encrypted')}",
+            "Data at rest is not protected if the storage or a backup is exposed.",
+            "Enable encryption at rest with managed keys."
+        )]
+    return []
+
+def check_storage_logging(res):
+    if res["type"] != "storage_bucket":
+        return []
+    if res.get("properties", {}).get("logging") is not True:
+        return [_make(
+            "STORAGE-003", "low", res,
+            f"logging={res.get('properties', {}).get('logging')}",
+            "Without access logs, suspicious activity cannot be investigated.",
+            "Enable access logging to a separate, protected location."
+        )]
+    return []
+
 def check_open_security_group(res):
     if res["type"] != "security_group":
         return []
@@ -117,9 +141,24 @@ def check_iam_wildcards(res):
 
     return findings
 
-if __name__ == "__main__":
-    resources = load_config("samples/insecure_config.json")
+RULES = [
+    check_public_storage,
+    check_storage_encryption,
+    check_storage_logging,
+    check_open_security_group,
+    check_iam_wildcards
+]
+
+SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+def audit(resources):
+    findings = []
     for res in resources:
-        findings = (check_public_storage(res)) + check_open_security_group(res) + check_iam_wildcards(res)
-        for finding in findings:
-            print(finding.rule_id, finding.severity, finding.resource_name, "-", finding.evidence)
+        for rule in RULES:
+            findings.extend(rule(res))
+    return sorted(findings, key=lambda f: (SEVERITY_ORDER[f.severity], f.resource_name))
+
+
+if __name__ == "__main__":
+    for f in audit(load_config("samples/insecure_config.json")):
+        print(f.severity.upper(), f.rule_id, f.resource_name, "-", f.evidence)
